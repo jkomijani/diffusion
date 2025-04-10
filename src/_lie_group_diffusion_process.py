@@ -128,7 +128,7 @@ class LieGroupDiffusionProcess(ABC):
             t_0 += step_size
 
         t_eval = step_size * t_steps
-        std = self.sigma * np.sqrt((np.exp(2 * w * t_eval) - 1) / (2 * w))
+        std = self.sigma * (torch.exp(2 * w * t_eval) - 1)**0.5 / (2 * w)**0.5
 
         return y_0, alg / std, std
 
