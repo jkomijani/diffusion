@@ -29,7 +29,8 @@ class Model:
 
         self.diffusion_process = diffusion_process
 
-        self.train = Trainer(self)
+        self.trainer = Trainer(self)
+        self.train = self.trainer.execute
 
         self.device_handler = ModelDeviceHandler(self)
 
@@ -39,6 +40,10 @@ class Model:
         returns a module that performs denoising using a deterministic ODE.
         """
         return self.diffusion_process.denoising_flow(**kwargs)
+
+    def denoising_flow_(self, **kwargs):
+        """Similar to `denoising_flow`, but also returns logj of the flow."""
+        return self.diffusion_process.denoising_flow_(**kwargs)
 
 
 # =============================================================================
@@ -67,7 +72,7 @@ class Trainer:
         # Default loss function
         self.loss_func = self.implicit_score_matching
 
-    def __call__(
+    def execute(
         self,
         data_loader,
         n_epochs: int = 100,

@@ -7,6 +7,8 @@ import scipy
 import numpy as np
 
 from torch_solve_ext.integrate import ODEflow
+from torch_solve_ext.integrate import ODEflow_
+from torch_solve_ext.integrate import AdjODEflow_
 
 Tensor = torch.Tensor
 
@@ -28,24 +30,7 @@ class DiffusionProcess:
         self.omega = omega
         self.sigma = (2 * omega)**0.5  # hard-wired
 
-    def denoising_drift(self, t: Tensor, x_t: Tensor, sigma_tilde: float = 0):
-        """
-        Computes the drift term in the denoising process.
-
-        Args:
-            - t (Tensor): A 1-dimensional tensor representing time,
-              corresponding to the batch axis of `x_t`.
-            - x_t (Tensor): The state of the system at time `t`.
-            - sigma_tilde (float, optional): A scaling factor for noise
-              adjustment. Default is `0`.
-
-        Returns:
-            Tensor: The computed drift term for the reverse diffusion process.
-        """
-        score = self.score_func(t, x_t)
-        coeff = self.omega + sigma_tilde**2 / 2
-
-        return -self.omega * x_t - coeff * score
+        self.denoising_drift = DenoisingDrift(score_func, omega)
 
     def run_for_training(self, x_0: Tensor, t_steps: Tensor, step_size: float):
         """
@@ -102,6 +87,48 @@ class DiffusionProcess:
         """
         kwargs = {'method': method, 'step_size': step_size}
         return ODEflow(self.denoising_drift, t_span, **kwargs)
+
+    def denoising_flow_(
+        self, t_span=(1, 0), method='Euler', step_size=0.001, num_samples=1,
+        adjoint_backprop=True
+    ):
+        """Similar to `denoising_flow`, but also returns logj of the flow."""
+        kwargs = {'method': method,
+                  'step_size': step_size,
+                  'num_samples': num_samples}
+        flow_ = AdjODEflow_ if adjoint_backprop else ODEflow_
+        return flow_(self.denoising_drift, t_span, **kwargs)
+
+
+# =============================================================================
+class DenoisingDrift(torch.nn.Module):
+    """
+    A subclass of `torch.nn.Module` for computing the drift term in the reverse
+    diffusion process, known as denoising process.
+    """
+
+    def __init__(self, score_func, omega: float):
+
+        super().__init__()
+        self.score_func = score_func
+        self.omega = omega
+
+    def forward(self, t: Tensor, x_t: Tensor, sigma_tilde: float = 0):
+        """
+        Computes the drift term in the denoising process.
+
+        Args:
+            - t (Tensor): A 1-dimensional tensor representing time,
+              corresponding to the batch axis of `x_t`.
+            - x_t (Tensor): The state of the system at time `t`.
+
+        Returns:
+            Tensor: The computed drift term for the reverse diffusion process.
+        """
+        score = self.score_func(t, x_t)
+        coeff = self.omega + sigma_tilde**2 / 2
+
+        return -self.omega * x_t - coeff * score
 
 
 # =============================================================================
