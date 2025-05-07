@@ -7,7 +7,7 @@ from abc import abstractmethod, ABC
 import torch
 import numpy as np
 
-from torch_solve_ext.integrate import LieGroupODEflow
+from lattice_ml.integrate import LieODEflow
 
 Tensor = torch.Tensor
 
