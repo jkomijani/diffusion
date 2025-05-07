@@ -6,9 +6,9 @@ import torch
 import scipy
 import numpy as np
 
-from torch_solve_ext.integrate import ODEflow
-from torch_solve_ext.integrate import ODEflow_
-from torch_solve_ext.integrate import AdjODEflow_
+from lattice_ml.integrate import ODEflow
+from lattice_ml.integrate import ODEflow_
+from lattice_ml.integrate import AdjODEflow_
 
 Tensor = torch.Tensor
 
