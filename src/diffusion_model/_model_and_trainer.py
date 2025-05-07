@@ -64,7 +64,7 @@ class Trainer:
         self.train_history = {'epoch': 0, 'loss': []}
 
         # Default hyperparameters
-        self.hyperparam = {'fused': False}
+        self.hyperparam = {'fused': torch.cuda.is_available()}
 
         # Checkpoint configuration
         self.checkpoint_dict = {'print_every': None}
@@ -142,12 +142,12 @@ class Trainer:
 
         self.train_history['loss'].extend([None] * n_epochs)
 
-        rank = self._model.device_handler.rank
+        is_main_process = self._model.device_handler.is_main_process
 
         last_epoch = self.train_history['epoch']
         report_progress = self.checkpoint_dict['print_every'] is not None
 
-        if rank == 0 and report_progress:
+        if is_main_process and report_progress:
             print(f">>> Training started for {n_epochs} epochs <<<")
 
         t_1 = time.time()
@@ -163,7 +163,7 @@ class Trainer:
 
         t_2 = time.time()
 
-        if rank == 0 and report_progress:
+        if is_main_process and report_progress:
             print(f">>> Training finished ({loss.device});", end='')
             print(f" TIME = {t_2 - t_1:.3g} sec <<<")
 
@@ -215,15 +215,16 @@ class Trainer:
     @torch.no_grad()
     def _checkpoint(self, epoch, loss):
 
-        rank = self._model.device_handler.rank
+        is_main_process = self._model.device_handler.is_main_process
 
         every = self.checkpoint_dict['print_every']
 
         loss = self._model.device_handler.all_gather_into_tensor(loss).item()
 
-        if rank == 0 and every is not None and epoch % every == 0:
-            print(f"Epoch: {epoch} | loss: {loss:.4f}")
+        if is_main_process:
 
-        if rank == 0:
             self.train_history['epoch'] = epoch
             self.train_history['loss'][epoch - 1] = loss
+
+            if every is not None and epoch % every == 0:
+                print(f"Epoch: {epoch} | loss: {loss:.4f}")
