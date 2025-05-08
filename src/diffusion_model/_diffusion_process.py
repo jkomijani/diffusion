@@ -15,64 +15,175 @@ Tensor = torch.Tensor
 
 # =============================================================================
 class DiffusionProcess:
-    r"""Implements a diffusion process as:
+    r"""
+    Implements a diffusion process as described by the following differential
+    equation:
 
-    .. math:
+    .. math::
+        \frac{d x(t)}{dt} = - \omega x(t) + \sigma \eta(t)
 
-        d x(t) / dt = - \omega x(t) + \sigma \eta(t)
+    where :math:`\sigma = \sqrt{2\omega}`, and :math:`\omega` is a user-defined
+    constant.
 
-    with :math:`\sigma = \sqrt{2\omega}`.
+    This class models a diffusion process that describes the evolution of a
+    state variable :math:`x(t)` over time, influenced by a deterministic drift
+    term (:math:`-\omega x(t)`) and a stochastic term (:math:`\sigma \eta(t)`).
+    Here, :math:`\eta_t` is a white Gaussian noise with zero mean and unit
+    variance.
+
+    The class also provides methods to simulate both the forward diffusion
+    process and the reverse denoising process, as well as interfaces for
+    working with deterministic flows.
     """
 
     def __init__(self, score_func: torch.nn.Module, omega: float = np.pi):
+        """
+        Initializes the diffusion process with a score function and an optional
+        omega value.
 
+        Parameters
+        ----------
+        score_func : torch.nn.Module
+            A neural network or model that provides the score function
+            (gradient of log-probability) of the diffusion process. The score
+            function is used in the denoising process to guide the reverse flow
+            of the system.
+
+        omega : float, optional
+            The parameter controlling the strength of the drift term in the
+            diffusion process. Default is np.pi.
+        """
         self.score_func = score_func
         self.omega = omega
-        self.sigma = (2 * omega)**0.5  # hard-wired
+        self.sigma = (2 * omega)**0.5  # hard-wired constant based on omega
 
+        # Define the denoising drift using the `DenoisingDrift` class, which is
+        # a subclass of `torch.nn.Module`.
+        # This enables access to the score function's parameters automatically
+        # whenever needed; e.g., in `denoising_flow_` if used in `normflow`.
         self.denoising_drift = DenoisingDrift(score_func, omega)
 
     def run_for_training(self, x_0: Tensor, t_steps: Tensor, step_size: float):
         """
-        Suitable for training: simulates the diffusion processes from 0 to
-        `t_steps`, which is a 1 dimensional tensor.
+        Simulates the diffusion process for training purposes using the
+        specified number of time steps. The process evolves from the initial
+        state `x_0` through the time steps defined by `t_steps`.
+
+        This method is typically used in training generative models by
+        simulating the forward diffusion process.
+
+        Parameters
+        ----------
+        x_0 : Tensor
+            The initial state of the system at time 0.
+
+        t_steps : Tensor
+            A 1-dimensional tensor containing the number of time steps for
+            the diffusion process. Its length must match the batch size of
+            `x_0`.
+
+        step_size : float
+            The step size for discretizing the continuous-time process.
+            Defines the size of each time increment in the simulation.
+
+        Returns
+        -------
+        Tensor, Tensor, Tensor
+            A tuple containing:
+            - `x_t`: the final diffused states of the system,
+            - `eps`: the noise samples used in the diffusion process,
+            - `std`: the (exact) standard deviation of the noise samples.
         """
-        # first we increase the dimensions of `t_steps` to match `x_0`
+        # Expand t_steps dimensions to match x_0
         t_steps = t_steps.view(-1, *[1] * (x_0.ndim - 1))
         t_eval = step_size * t_steps
 
-        dcy = torch.exp(- self.omega * t_eval)  # decay factor of signal
+        # Compute decay and standard deviation factors
+        dcy = torch.exp(-self.omega * t_eval)  # decay factor of signal
         std = torch.sqrt(1 - dcy**2)  # std of integrated noise at time t_eval
         eps = torch.randn_like(x_0)  # normalized noise
 
+        # Simulate the diffusion process
         x_t = dcy * x_0 + std * eps
 
         return x_t, eps, std
 
     def run_diffusion_process(self, x_0: Tensor, t_0=0, t_eval=(1,)):
-        """Simulates the diffusion processes."""
+        """
+        Simulates the diffusion process over a series of time steps.
 
+        This method simulates the forward diffusion process, evolving the state
+        `x_0` over the time points specified by `t_eval`.
+
+        Parameters
+        ----------
+        x_0 : Tensor
+            The initial state of the system at time 0.
+
+        t_0 : float, optional
+            The initial time step for the simulation. Default is 0.
+
+        t_eval : tuple of float
+            A sequence of time steps at which the state `x_t` of the system is
+            evaluated. The time steps must be monotonically increasing.
+
+        Returns
+        -------
+        list of Tensor
+            A list containing the states `x_t` of the system at each time step
+            defined in `t_eval`.
+        """
         x_eval = [None] * len(t_eval)
 
         for ind, t in enumerate(t_eval):
-
             assert t >= t_0, "`t_eval` must monotonically increase."
 
-            dcy = np.exp(- self.omega * (t - t_0))  # signal's decay factor
+            # Compute decay and standard deviation factors for each time step
+            dcy = np.exp(-self.omega * (t - t_0))  # decay factor of the signal
             std = np.sqrt(1 - dcy**2)  # std of integrated noise at time t
-            eps = torch.randn_like(x_0)  # normalized noise
+            eps = torch.randn_like(x_0)  # generate normalized noise
 
+            # Simulate the diffusion process
             x_eval[ind] = dcy * x_0 + std * eps
 
-            x_0, t_0 = x_eval[ind], t  # for the next round
+            # Update the state for the next round
+            x_0, t_0 = x_eval[ind], t
 
         return x_eval
 
     def run_denoising_process(self, x_0, t_0=1, t_eval=(0,), sigma_tilde=None):
-        """Simulates the denoising process."""
-        # ***UNDER CONSTRUCTION***
+        """
+        Simulates the denoising process (reverse diffusion process) by applying
+        the learned score function to recover the original state.
+
+        This process is typically used in reverse diffusion models, where noise
+        is gradually removed from the system to recover the clean signal.
+
+        Parameters
+        ----------
+        x_0 : Tensor
+            The initial state of the system, usually representing the input.
+
+        t_0 : float, optional
+            The initial time step for the denoising process. Default is 1.
+
+        t_eval : tuple of float
+            A sequence of time steps at which the denoised state `x_t` of the
+            system is evaluated. Time must be monotonically decreasing.
+
+        sigma_tilde : float, optional
+            If not provided, the class's `sigma` value is used.
+
+        Returns
+        -------
+        Tensor
+            The denoised state at each time step.
+        """
         if sigma_tilde is None:
             sigma_tilde = self.sigma
+
+        # The actual denoising process implementation goes here
+        # (under construction).
 
     def denoising_flow(self, t_span=(1, 0), method='Euler', step_size=0.001):
         """
@@ -83,19 +194,67 @@ class DiffusionProcess:
         equation (SDE) for denoising, this method follows a deterministic
         approach.
 
-        Note that the `ODEflow` class has `forward` and `reverse` methods.
+        Parameters
+        ----------
+        t_span : tuple of float
+            The time span for the denoising flow, usually from a higher time
+            (e.g., 1) to a lower time (e.g., 0).
+
+        method : str, optional
+            The method to be used for solving the ODE. Default is 'Euler'.
+
+        step_size : float, optional
+            The step size for discretizing the ODE. Default is 0.001.
+
+        Returns
+        -------
+        ODEflow
+            An instance of the `ODEflow` class that can be used to perform
+            denoising using the deterministic ODE method.
         """
         kwargs = {'method': method, 'step_size': step_size}
         return ODEflow(self.denoising_drift, t_span, **kwargs)
 
-    def denoising_flow_(
-        self, t_span=(1, 0), method='Euler', step_size=0.001, num_samples=1,
-        adjoint_backprop=True
-    ):
-        """Similar to `denoising_flow`, but also returns logj of the flow."""
-        kwargs = {'method': method,
-                  'step_size': step_size,
-                  'num_samples': num_samples}
+    def denoising_flow_(self, t_span=(1, 0), method='Euler', step_size=0.001,
+                        num_samples=1, adjoint_backprop=True):
+        """
+        Similar to `denoising_flow`, but also returns logj of the flow.
+
+        This method is used to compute the log Jacobian of the flow along with
+        the denoised state, which is useful for tasks like likelihood
+        estimation and gradient-based optimization.
+
+        Parameters
+        ----------
+        t_span : tuple of float
+            The time span for the denoising flow, usually from a higher time
+            (e.g., 1) to a lower time (e.g., 0).
+
+        method : str, optional
+            The method to be used for solving the ODE. Default is 'Euler'.
+
+        step_size : float, optional
+            The step size for discretizing the ODE. Default is 0.001.
+
+        num_samples : int, optional
+            The number of samples for Hurchinson estimator of the trace of
+            Jacobian of the flow. Default is 1.
+
+        adjoint_backprop : bool, optional
+            If True, the adjoint method is used for backpropagation, otherwise
+            the standard method is used.
+
+        Returns
+        -------
+        ODEflow_ or AdjODEflow_
+            An instance of either the `ODEflow_` or `AdjODEflow_` class,
+            depending on the choice of backpropagation method.
+        """
+        kwargs = {
+            'method': method,
+            'step_size': step_size,
+            'num_samples': num_samples
+        }
         flow_ = AdjODEflow_ if adjoint_backprop else ODEflow_
         return flow_(self.denoising_drift, t_span, **kwargs)
 
@@ -103,31 +262,80 @@ class DiffusionProcess:
 # =============================================================================
 class DenoisingDrift(torch.nn.Module):
     """
-    A subclass of `torch.nn.Module` for computing the drift term in the reverse
-    diffusion process, known as denoising process.
+    A subclass of `torch.nn.Module` that computes the drift term in the reverse
+    diffusion process, also known as the denoising process.
+
+    This class is used to compute the drift term at each step in the reverse
+    diffusion process as part of the score-based generative modeling approach,
+    typically for denoising tasks.
+
+    Attributes
+    ----------
+    score_func : torch.nn.Module
+        A neural network or model that provides the score function, providing
+        the gradient or score used in reverse diffusion (denoising).
+
+    omega : float
+        A constant controlling the strength of the drift term, defining how
+        much the system is drawn toward its mean state in the reverse process.
     """
 
     def __init__(self, score_func, omega: float):
+        """
+        Initializes the denoising drift module with the provided score function
+        and omega value.
 
+        Parameters
+        ----------
+        score_func : torch.nn.Module
+            The score function (neural network) of the process.
+
+        omega : float
+            The parameter controlling the strength of the drift term.
+        """
         super().__init__()
         self.score_func = score_func
         self.omega = omega
 
     def forward(self, t: Tensor, x_t: Tensor, sigma_tilde: float = 0):
+        r"""
+        Computes the drift term in the denoising process (reverse diffusion
+        process).
+
+        The drift term is computed as:
+
+        .. math::
+            \text{drift} =
+                  -\omega x(t)
+                  - \frac{\sigma^2 + \tilde \sigma^2}{2}) \text{score}(t, x(t))
+
+        where `score(t, x(t))` is the score function evaluated at time `t` and
+        state `x_t`.
+
+        Parameters
+        ----------
+        t : Tensor
+            A 1-dimensional tensor representing time, corresponding to the
+            batch axis of `x_t`.
+
+        x_t : Tensor
+            The state of the system at time `t`. This is the input to the score
+            function and the variable being diffused.
+
+        sigma_tilde : float, optional
+            A scaling factor for the diffusion term. Default is 0. If provided,
+            it will affect the computation of the drift.
+
+        Returns
+        -------
+        Tensor
+            The computed drift term for the reverse diffusion process, which is
+            used in guiding the generative process in score-based models.
         """
-        Computes the drift term in the denoising process.
+        score = self.score_func(t, x_t)  # Score (gradient of log-probability)
+        coeff = self.omega + sigma_tilde**2 / 2  # The diffusion coefficient
 
-        Args:
-            - t (Tensor): A 1-dimensional tensor representing time,
-              corresponding to the batch axis of `x_t`.
-            - x_t (Tensor): The state of the system at time `t`.
-
-        Returns:
-            Tensor: The computed drift term for the reverse diffusion process.
-        """
-        score = self.score_func(t, x_t)
-        coeff = self.omega + sigma_tilde**2 / 2
-
+        # Return the drift term
         return -self.omega * x_t - coeff * score
 
 
