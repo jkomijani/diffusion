@@ -34,16 +34,22 @@ class Model:
 
         self.device_handler = ModelDeviceHandler(self)
 
-    def denoising_flow(self, **kwargs):
+    def build_denoising_ode_flow(self, **kwargs):
         """
-        Alias for `self.diffusion_process.denoising_flow`, which creates and
-        returns a module that performs denoising using a deterministic ODE.
+        Alias for `self.diffusion_process.build_denoising_ode_flow`, which
+        builds and returns a module that performs denoising using a
+        deterministic ODE.
         """
-        return self.diffusion_process.denoising_flow(**kwargs)
+        return self.diffusion_process.build_denoising_ode_flow(**kwargs)
 
-    def denoising_flow_(self, **kwargs):
-        """Similar to `denoising_flow`, but also returns logj of the flow."""
-        return self.diffusion_process.denoising_flow_(**kwargs)
+    def build_denoising_ode_flow_(self, **kwargs):
+        """
+        Alias for `self.diffusion_process.build_denoising_ode_flow_`, which
+        builds and returns a module that performs denoising using a
+        deterministic ODE and also calculates the log-Jacobian of the
+        transformation.
+        """
+        return self.diffusion_process.build_denoising_ode_flow_(**kwargs)
 
 
 # =============================================================================
