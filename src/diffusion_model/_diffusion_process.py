@@ -10,6 +10,9 @@ from lattice_ml.integrate import ODEflow
 from lattice_ml.integrate import ODEflow_
 from lattice_ml.integrate import AdjODEflow_
 
+from ._sde_solver import integrate_sde
+from ._sde_solver import SDEIntegrator
+
 Tensor = torch.Tensor
 
 
@@ -62,7 +65,7 @@ class DiffusionProcess:
         Builds and returns a denoising drift using the `DenoisingDrift` class,
         which is a subclass of `torch.nn.Module`.
         This enables access to the score function's parameters automatically
-        whenever needed; e.g., in `denoising_ode_flow_` if used in `normflow`.
+        whenever needed for optimization.
         """
         return DenoisingDrift(self.score_func, self.omega, sigma_tilde)
 
@@ -195,7 +198,72 @@ class DiffusionProcess:
             The denoised state at each time step.
         """
 
-    def build_denoising_ode_flow(
+        solver_kwargs = {
+            'method': method,
+            'step_size': step_size,
+            'noise_scale': sigma_tilde
+        }
+
+        # Build the drift function used in the SDE
+        drift = self.build_denoising_drift(sigma_tilde)
+
+        x_eval = [None] * len(t_eval)
+
+        for ind, t in enumerate(t_eval):
+            assert t <= t_0, "`t_eval` must monotonically decrease."
+
+            # Simulate the denoising process
+            x_eval[ind] = integrate_sde(drift, (t_0, t), x_0, **solver_kwargs)
+
+            # Update the state for the next round
+            x_0, t_0 = x_eval[ind], t
+
+        return x_eval
+
+    def build_denoising_sde_integrator(
+        self,
+        t_span: tuple = (1, 0),
+        method: str = 'Euler-Maruyama',
+        step_size: float = 0.001,
+        sigma_tilde: float = (2 * np.pi)**0.5
+    ):
+        """
+        Builds and returns an instance of `SDEIntegrator` that performs
+        denoising using a stochastic ordinary differential equation (SDE).
+
+        Parameters
+        ----------
+        t_span : tuple of float
+            The time span for the denoising flow, usually from a higher time
+            (e.g., 1) to a lower time (e.g., 0).
+
+        method : str, optional
+            The method for solving the SDE. Default is 'Euler-Maruyama'.
+
+        step_size : float, optional
+            The step size for discretizing the SDE. Default is 0.001.
+
+        sigma_tilde : float, optional
+            Coefficient of the noise term in the SDE. Defaults to `sqrt(2 pi)`.
+
+        Returns
+        -------
+        SDEIntegrator
+            An instance of the `SDEIntegrator` class.
+        """
+        solver_kwargs = {
+            'method': method,
+            'step_size': step_size,
+            'noise_scale': sigma_tilde
+        }
+
+        # Build the drift function used in the SDE
+        drift = self.build_denoising_drift(sigma_tilde)
+
+        # Instantiate & return the ODE flow with the drift & solver parameters
+        return SDEIntegrator(drift, t_span, **solver_kwargs)
+
+    def build_denoising_ode_integrator(
         self,
         t_span: tuple = (1, 0),
         method: str = 'Euler',
@@ -234,7 +302,7 @@ class DiffusionProcess:
         # Instantiate & return the ODE flow with the drift & solver parameters
         return ODEflow(drift, t_span, method=method, step_size=step_size)
 
-    def build_denoising_ode_flow_(
+    def build_denoising_ode_integrator_(
         self,
         t_span: tuple = (1, 0),
         method: str = 'Euler',
