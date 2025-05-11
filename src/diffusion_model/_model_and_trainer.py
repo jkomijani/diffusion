@@ -24,15 +24,23 @@ class Model:
     """
     def __init__(self, *, prior, diffusion_process, action):
 
+        # Main components of the model
         self.prior = prior
         self.action = action
-
         self.diffusion_process = diffusion_process
 
+        # Components for training
         self.trainer = Trainer(self)
         self.train = self.trainer.execute
+        # self.execute_ddp_training = self.trainer.execute_ddp_training
 
+        # Components for sampling
+        self.posterior = Posterior(self)
+        # self.mcmc = MCMCSampler(self)
+
+        # Components for device handling and loading saved models
         self.device_handler = ModelDeviceHandler(self)
+
 
     def build_denoising_sde_integrator(self, **kwargs):
         """
@@ -240,3 +248,159 @@ class Trainer:
 
             if every is not None and epoch % every == 0:
                 print(f"Epoch: {epoch} | loss: {loss:.4f}")
+
+
+# =============================================================================
+class Posterior:
+    """
+    Creates samples directly from a trained probabilistic model.
+
+    The `Posterior` class generates samples from a specified model without
+    using an accept-reject step, making it suitable for tasks that require
+    quick, direct sampling.
+
+    Parameters
+    ----------
+    model : Model
+        A trained model to sample from.
+
+    Methods
+    -------
+    sample(batch_size=1, **kwargs)
+        Returns a specified number of samples from the model.
+
+    sample_(batch_size=1, preprocess_func=None)
+        Returns samples and their log probabilities, with an optional
+        preprocessing function.
+
+    sample__(batch_size=1, **kwargs)
+        Similar to `sample_`, but also returns the log probability of the
+        target distribution.
+
+    log_prob(y)
+        Computes the log probability of given samples.
+    """
+
+    stochastic_based = True
+
+    def __init__(self, model: Model, **solver_kwargs):
+        """
+        Initializes a Posterior object from a trained probabilistic model.
+
+        Parameters
+        ----------
+        model : Model
+            A trained model that defines the reverse diffusion process and
+            ODE-based flows for direct sampling.
+        """
+        self._model = model
+        kwargs = solver_kwargs
+        self.denoising_ode = model.build_denoising_ode_integrator(**kwargs)
+        self.denoising_ode_ = model.build_denoising_ode_integrator_(**kwargs)
+        self.denoising_sde = model.build_denoising_sde_integrator(**kwargs)
+
+    def update_settings(self, stochastic_based: bool | None = None):
+        """
+        Updates the sampling configuration.
+
+        Parameters
+        ----------
+        stochastic_based : bool, optional
+            If specified, toggles between SDE-based (`True`) and ODE-based
+            (`False`) sampling.
+
+        **kwargs : dict
+            Additional keyword arguments to update the `ode_kwargs`
+            dictionary. These control integration behavior (e.g., `step_size`,
+            `method`, `t_span`, etc.).
+        """
+
+        if stochastic_based is not None:
+            self.stochastic_based = stochastic_based
+
+    def sample(self, batch_size: int = 1) -> torch.Tensor:
+        """
+        Draws samples from the model.
+
+        Parameters
+        ----------
+        batch_size : int, optional
+            Number of samples to draw, default is 1.
+
+        Returns
+        -------
+        Tensor
+            Generated samples.
+        """
+        x = self._model.prior.sample(batch_size)
+        if self.stochastic_based:
+            y = self.denoising_sde(x)
+        else:
+            y = self.denoising_ode(x)
+        return y
+
+    def sample_(self, batch_size: int = 1) -> tuple:
+        """
+        Draws samples and their log probabilities from the model.
+
+        Parameters
+        ----------
+        batch_size : int, optional
+            Number of samples to draw, default is 1.
+
+        Returns
+        -------
+        tuple
+            - `y`: Generated samples.
+            - `logq`: Log probabilities of the samples.
+        """
+        if self.stochastic_based:
+            x = self._model.prior.sample(batch_size)
+            y = self.denoising_sde(x)
+            logq = self.log_prob(y)
+        else:
+            x, logr = self._model.prior.sample_(batch_size)
+            y, logj = self.denoising_ode_(x)
+            logq = logr - logj
+
+        return y, logq
+
+    def sample__(self, batch_size: int = 1) -> tuple:
+        """
+        Similar to `sample_`, but also returns the log probability of the
+        target distribution from `model.action`.
+
+        Parameters
+        ----------
+        batch_size : int, optional
+            Number of samples to draw, default is 1.
+
+        Returns
+        -------
+        tuple
+            - `y`: Generated samples.
+            - `logq`: Log probabilities of the samples.
+            - `logp`: Log probabilities from the target distribution.
+        """
+        y, logq = self.sample_(batch_size=batch_size)
+        logp = -self._model.action(y)  # logp is log(p_{non-normalized})
+        return y, logq, logp
+
+    def log_prob(self, y):
+        """
+        Computes the log probability of the provided samples.
+
+        Parameters
+        ----------
+        y : torch.Tensor
+            Samples for which to calculate the log probability.
+
+        Returns
+        -------
+        Tensor
+            Log probabilities of the samples.
+        """
+        x_hat, minus_logj = self.denoising_ode_.reverse(y)
+        logr = self._model.prior.log_prob(x_hat)
+        logq = logr + minus_logj
+        return logq
