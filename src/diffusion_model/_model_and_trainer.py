@@ -41,7 +41,6 @@ class Model:
         # Components for device handling and loading saved models
         self.device_handler = ModelDeviceHandler(self)
 
-
     def build_denoising_sde_integrator(self, **kwargs):
         """
         Alias for `self.diffusion_process.build_denoising_sde_integrator`.

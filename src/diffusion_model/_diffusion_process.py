@@ -197,7 +197,7 @@ class DiffusionProcess:
         Tensor
             The denoised state at each time step.
         """
-
+        # Put all key-word args in a dictionary to pass to the solver
         solver_kwargs = {
             'method': method,
             'step_size': step_size,
@@ -251,6 +251,7 @@ class DiffusionProcess:
         SDEIntegrator
             An instance of the `SDEIntegrator` class.
         """
+        # Put all key-word args in a dictionary to pass to the solver
         solver_kwargs = {
             'method': method,
             'step_size': step_size,
@@ -349,11 +350,11 @@ class DiffusionProcess:
             An instance of either the `ODEflow_` or `AdjODEflow_` class,
             depending on the choice of backpropagation method.
         """
-
+        # Put all key-word args in a dictionary to pass to the solver
         solver_kwargs = {
             'method': method,
             'step_size': step_size,
-            'num_samples': num_samples
+            'num_samples': num_samples  # for Hurchinson estimator of jac-trace
         }
 
         # Build the drift function used in the ODE
