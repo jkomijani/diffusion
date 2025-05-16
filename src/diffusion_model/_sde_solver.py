@@ -10,9 +10,8 @@ Typical use cases include simulating noisy dynamical systems, modeling
 stochastic processes, or embedding SDE integration into differentiable models.
 """
 
-
 import functools
-from typing import Callable, Tuple, Union, Optional
+from typing import Callable, Tuple, Union
 
 import torch
 
@@ -23,7 +22,6 @@ class SDEIntegrator(torch.nn.Module):
     A PyTorch module that integrates a system governed by a stochastic
     differential equation (SDE) from an initial state over a time span.
     """
-
     def __init__(
         self,
         func: Callable,
@@ -49,17 +47,13 @@ class SDEIntegrator(torch.nn.Module):
         self.t_span = t_span
         self.integrate_sde = functools.partial(integrate_sde, **solver_kwargs)
 
-    def forward(
-        self,
-        var: torch.Tensor,
-        args: Optional[Tuple] = None
-    ) -> torch.Tensor:
+    def forward(self, y0: torch.Tensor, args: Tuple = None) -> torch.Tensor:
         """
         Integrates the SDE from initial to final time in t_span.
 
         Parameters
         ----------
-        var : torch.Tensor
+        y0 : torch.Tensor
             Initial state variable at the start of integration.
         args : tuple, optional
             Additional arguments to pass to the drift function.
@@ -69,7 +63,7 @@ class SDEIntegrator(torch.nn.Module):
         torch.Tensor
             Final state after integration.
         """
-        return self.integrate_sde(self.func, self.t_span, var, args=args)
+        return self.integrate_sde(self.func, self.t_span, y0, args=args)
 
 
 # =============================================================================
@@ -80,6 +74,7 @@ def integrate_sde(
     noise_scale: float = 1.0,
     args: Union[Tuple, torch.Tensor] = None,
     step_size: float = 1e-3,
+    num_steps: int = None,
     method: Union[str, Callable] = 'Euler-Maruyama'
 ) -> torch.Tensor:
     """
@@ -105,6 +100,8 @@ def integrate_sde(
         Additional parameters passed to func (default: None).
     step_size : float, optional
         Approximate step size (default: 1e-3).
+    num_steps : int, optional
+        Overrides step_size if given.
     method : str or callable, optional
         Integration method ('Euler-Maruyama' or custom function).
 
@@ -125,16 +122,20 @@ def integrate_sde(
     elif not isinstance(args, tuple):
         args = (args,)
 
-    num_steps = max(1, abs(int((t_span[1] - t_span[0]) / step_size)))
+    if num_steps is None:
+        num_steps = max(1, int(abs((t_span[1] - t_span[0]) / step_size)))
 
     time_grid = torch.linspace(
         t_span[0], t_span[1], num_steps + 1, device=y0.device
     )
-    actual_step_size = time_grid[1] - time_grid[0]
+
+    # (re)define step size
+    step_size = time_grid[1] - time_grid[0]
 
     y = y0
+
     for t in time_grid[:-1]:
-        y = step_fn(func, t, y, actual_step_size, noise_scale, *args)
+        y = step_fn(func, t, y, step_size, noise_scale, *args)
 
     return y
 
