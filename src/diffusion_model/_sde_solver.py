@@ -11,7 +11,7 @@ stochastic processes, or embedding SDE integration into differentiable models.
 """
 
 import functools
-from typing import Callable, Tuple, Union
+from typing import Callable, Tuple
 
 import torch
 
@@ -71,76 +71,98 @@ def integrate_sde(
     func: Callable,
     t_span: Tuple[float, float],
     y0: torch.Tensor,
+    args: any = None,
     noise_scale: float = 1.0,
-    args: Union[Tuple, torch.Tensor] = None,
     step_size: float = 1e-3,
     num_steps: int = None,
-    method: Union[str, Callable] = 'Euler-Maruyama'
+    method: str = "Euler-Maruyama",
+    sde_step: Callable | None = None,
 ) -> torch.Tensor:
     """
-    Solve an initial value problem for a system of stochastic differential
+    Solves an initial value problem for a system of stochastic differential
     equations (SDEs).
 
-    The system is defined as:
-        dy/dt = f(t, y; p) + n(t)
-
-    where `y` is the state, `f` is the deterministic drift, and `n` is noise.
+    The SDE system is of the form:
+        dy/dt = f(t, y; p) + noise(t)
+    where f is the deterministic drift term and noise(t) is Gaussian noise
+    scaled by `noise_scale`.
 
     Parameters
     ----------
-    func : callable
-        Function computing the deterministic derivative f(t, y, *args).
-    t_span : tuple of float
-        Start and end times of integration, e.g. (t0, t1).
+    func : Callable(t, y, *args) -> Tensor
+        Function computing the deterministic drift f(t, y; p).
+    t_span : Tuple[float, float]
+        Start and end time of the integration (t0, t1).
     y0 : torch.Tensor
-        Initial value of the state variable y at t = t0.
+        Initial state at t = t0.
+    args : tuple or any or None, optional
+        Additional arguments passed to `func`. Can be:
+        - A tuple of arguments (e.g., (a, b))
+        - A single object (e.g., a tensor or float)
+        - None (treated as empty tuple)
+        If a single argument is needed, `args=a` or `args=(a,)` are both
+        accepted and equivalent.
     noise_scale : float, optional
-        Scaling factor for the stochastic noise term (default: 1.0).
-    args : tuple or torch.Tensor, optional
-        Additional parameters passed to func (default: None).
+        Scale of additive Gaussian noise (default: 1.0).
     step_size : float, optional
-        Approximate step size (default: 1e-3).
+        Step size for time discretization (default: 1e-3).
     num_steps : int, optional
-        Overrides step_size if given.
-    method : str or callable, optional
-        Integration method ('Euler-Maruyama' or custom function).
+        If specified, overrides step_size to fix total number of steps.
+    method : str, optional
+        Name of the integration method (default: "Euler-Maruyama").
+        Must be one of: "RK4", "Euler".
+    sde_step : callable, optional
+        If provided, overrides `method` and is used as the SDE step function.
 
     Returns
     -------
     torch.Tensor
         Final state after integration.
     """
-    if callable(method):
-        step_fn = method
-    elif method == 'Euler-Maruyama':
-        step_fn = euler_maruyama_step
-    else:
-        raise ValueError(f"Unsupported integration method: {method}")
 
+    # Select integration method
+    if sde_step is None:
+        sde_step = _get_sde_step_function(method)
+    else:
+        assert callable(sde_step), "sde_step must be a callable if provided."
+
+    # Normalize args to a tuple
     if args is None:
         args = ()
     elif not isinstance(args, tuple):
         args = (args,)
 
+    t0, t1 = t_span
+
+    # Determine number of steps
     if num_steps is None:
-        num_steps = max(1, int(abs((t_span[1] - t_span[0]) / step_size)))
+        num_steps = max(1, int(abs((t1 - t0) / step_size)))
 
-    time_grid = torch.linspace(
-        t_span[0], t_span[1], num_steps + 1, device=y0.device
-    )
+    # Generate a uniform time grid
+    time_grid = torch.linspace(t0, t1, num_steps + 1, device=y0.device)
 
-    # (re)define step size
-    step_size = time_grid[1] - time_grid[0]
+    step_size = float(time_grid[1] - time_grid[0])  # Actual step size
 
     y = y0
 
+    # Integrate over the time grid using the chosen method
     for t in time_grid[:-1]:
-        y = step_fn(func, t, y, step_size, noise_scale, *args)
+        y = sde_step(func, t, y, step_size, noise_scale, *args)
 
     return y
 
 
 # =============================================================================
+def _get_sde_step_function(method: str) -> Callable:
+    if callable(method):
+        sde_step = method
+    elif method == 'Euler-Maruyama':
+        sde_step = euler_maruyama_step
+    else:
+        raise ValueError(f"Unsupported integration method: {method}")
+    return sde_step
+
+
 def euler_maruyama_step(
     func: Callable,
     t: float,
@@ -175,11 +197,8 @@ def euler_maruyama_step(
     torch.Tensor
         Updated state after a single Euler–Maruyama step.
     """
-    # Generate standard Gaussian noise with the same shape as var
-    noise = torch.randn_like(y)
-
     # Deterministic and stochastic increments
-    drift = func(t, y, *args) * dt
-    diffusion = (abs(dt)**0.5 * noise_scale) * noise
+    drift = dt * func(t, y, *args)
+    diffusion = (abs(dt)**0.5 * noise_scale) * torch.randn_like(y)
 
     return y + drift + diffusion
