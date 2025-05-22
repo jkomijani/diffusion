@@ -148,7 +148,7 @@ class Trainer:
         if optimizer_class is not None:
             self.optimizer_class = optimizer_class
 
-        parameters = self._model.diffusion_process.score_func.parameters()
+        parameters = self._model.diffusion_process.score_fn.parameters()
         self.optimizer = self.optimizer_class(parameters, **self.hyperparam)
 
         if scheduler is not None:
@@ -204,12 +204,12 @@ class Trainer:
 
             x_t, eps, noise_std = process.run_for_training(x_0, t_steps, dt)
 
-            score = process.score_func(dt * t_steps, x_t)
+            score = process.score_fn(dt * t_steps, x_t)
 
             loss = self.loss_func(score, eps, noise_std)
 
             if self.loss_c0 > 0:
-                s_0 = process.score_func(0 * t_steps, x_0)  # score at time 0
+                s_0 = process.score_fn(0 * t_steps, x_0)  # score at time 0
                 loss += self.loss_c0 * torch.mean((s_0 - action.force(x_0))**2)
 
             self.optimizer.zero_grad()  # clears old gradients from last steps

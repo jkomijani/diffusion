@@ -30,7 +30,7 @@ class LieGroupDiffusionProcess(ABC):
 
     def __init__(
         self,
-        score_func: torch.nn.Module,
+        score_fn: torch.nn.Module,
         omega: float = 1.0,
         sigma: float = 2**0.5
     ):
@@ -38,13 +38,13 @@ class LieGroupDiffusionProcess(ABC):
         Initializes the LieGroupDiffusionProcess with the given parameters.
 
         Args:
-            - score_func (torch.nn.Module): The neural network module used to
+            - score_fn (torch.nn.Module): The neural network module used to
               esimated the score function (gradient of the log-probability).
             - omega (float, optional): A constant influencing the rate of
               diffusion or the rate of increament in the noise variance.
               Default is :math:`\pi`.
         """
-        self.score_func = score_func
+        self.score_fn = score_fn
         self.omega = omega
         self.sigma = sigma
 
@@ -65,7 +65,7 @@ class LieGroupDiffusionProcess(ABC):
         coeff = (self.sigma**2 + sigma_tilde**2) / 2
         scaled_coeff = coeff * torch.exp(2 * self.omega * t)
 
-        return - scaled_coeff * self.score_func(t, y_t)
+        return - scaled_coeff * self.score_fn(t, y_t)
 
     def run_for_training(self, y_0: Tensor, t_steps: Tensor, step_size: float):
         r"""

@@ -39,14 +39,14 @@ class DiffusionProcess:
     working with deterministic flows.
     """
 
-    def __init__(self, score_func: torch.nn.Module, omega: float = np.pi):
+    def __init__(self, score_fn: torch.nn.Module, omega: float = np.pi):
         """
         Initializes the diffusion process with a score function and an optional
         omega value.
 
         Parameters
         ----------
-        score_func : torch.nn.Module
+        score_fn : torch.nn.Module
             A neural network or model that provides the score function
             (gradient of log-probability) of the diffusion process. The score
             function is used in the denoising process to guide the reverse flow
@@ -56,7 +56,7 @@ class DiffusionProcess:
             The parameter controlling the strength of the drift term in the
             diffusion process. Default is np.pi.
         """
-        self.score_func = score_func
+        self.score_fn = score_fn
         self.omega = omega
         self.sigma = (2 * omega)**0.5  # hard-wired constant based on omega
 
@@ -67,7 +67,7 @@ class DiffusionProcess:
         This enables access to the score function's parameters automatically
         whenever needed for optimization.
         """
-        return DenoisingDrift(self.score_func, self.omega, sigma_tilde)
+        return DenoisingDrift(self.score_fn, self.omega, sigma_tilde)
 
     def run_for_training(self, x_0: Tensor, t_steps: Tensor, step_size: float):
         """
@@ -379,14 +379,14 @@ class DenoisingDrift(torch.nn.Module):
     typically for denoising tasks.
     """
 
-    def __init__(self, score_func, omega: float, sigma_tilde: float):
+    def __init__(self, score_fn, omega: float, sigma_tilde: float):
         """
         Initializes the denoising drift module with the provided score function
         and omega value.
 
         Parameters
         ----------
-        score_func : torch.nn.Module
+        score_fn : torch.nn.Module
             The score function (neural network) of the process.
 
         omega : float
@@ -396,7 +396,7 @@ class DenoisingDrift(torch.nn.Module):
             A scaling factor for the stochastic term in the denoising process.
         """
         super().__init__()
-        self.score_func = score_func
+        self.score_fn = score_fn
         self.omega = omega
         self.sigma = (2 * omega)**0.5  # hard-wired constant based on omega
         self.sigma_tilde = sigma_tilde
@@ -433,7 +433,7 @@ class DenoisingDrift(torch.nn.Module):
             The computed drift term for the reverse diffusion process, which is
             used in guiding the generative process in score-based models.
         """
-        score = self.score_func(t, x_t)  # Score (gradient of log-probability)
+        score = self.score_fn(t, x_t)  # Score (gradient of log-probability)
 
         # Return the drift term
         return -self.omega * x_t - self.score_coeff * score
