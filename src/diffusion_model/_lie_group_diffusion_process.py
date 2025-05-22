@@ -205,7 +205,12 @@ class LieGroupDiffusionProcess(ABC):
                 - randn_alg (Tensor): The underlying Lie algebra element.
         """
 
-    def denoising_flow(self, t_span=(1, 0), method='Euler', step_size=0.001):
+    def build_denoising_ode_integrator(
+        self,
+        t_span: tuple = (1, 0),
+        method: str = 'RK4:SU(n)',
+        step_size: float = 0.001
+    ):
         """
         Creates and returns an instance of `LieGroupODEflow` that performs
         denoising using a deterministic ordinary differential equation (ODE).
@@ -214,10 +219,25 @@ class LieGroupDiffusionProcess(ABC):
         equation (SDE) for denoising, this method follows a deterministic
         approach.
 
-        Note that the `ODEflow` class has `forward` and `reverse` methods.
+        Parameters
+        ----------
+        t_span : tuple of float
+            The time span for the denoising flow, usually from a higher time
+            (e.g., 1) to a lower time (e.g., 0).
+
+        method : str, optional
+            The method to be used for solving the ODE. Default is 'RK4:SU(n)'.
+
+        step_size : float, optional
+            The step size for discretizing the ODE. Default is 0.001.
+
+        Returns
+        -------
+        LieODEflow
+            An instance of the `LieODEflow` class that can be used to perform
         """
         kwargs = {'method': method, 'step_size': step_size}
-        return LieGroupODEflow(self.denoising_drift, t_span, **kwargs)
+        return LieODEflow(self.denoising_drift, t_span, **kwargs)
 
 
 # =============================================================================
