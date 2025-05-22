@@ -267,7 +267,7 @@ class DiffusionProcess:
     def build_denoising_ode_integrator(
         self,
         t_span: tuple = (1, 0),
-        method: str = 'Euler',
+        method: str = 'RK4',
         step_size: float = 0.001
     ):
         """
@@ -285,7 +285,7 @@ class DiffusionProcess:
             (e.g., 1) to a lower time (e.g., 0).
 
         method : str, optional
-            The method to be used for solving the ODE. Default is 'Euler'.
+            The method to be used for solving the ODE. Default is 'RK4'.
 
         step_size : float, optional
             The step size for discretizing the ODE. Default is 0.001.
@@ -306,7 +306,7 @@ class DiffusionProcess:
     def build_denoising_ode_integrator_(
         self,
         t_span: tuple = (1, 0),
-        method: str = 'Euler',
+        method: str = 'RK4',
         step_size: float = 0.001,
         num_samples: int = 1,
         adjoint_backprop: bool = True
@@ -331,7 +331,7 @@ class DiffusionProcess:
             (e.g., 1) to a lower time (e.g., 0).
 
         method : str, optional
-            The method to be used for solving the ODE. Default is 'Euler'.
+            The method to be used for solving the ODE. Default is 'RK4'.
 
         step_size : float, optional
             The step size for discretizing the ODE. Default is 0.001.
