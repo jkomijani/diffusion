@@ -10,8 +10,8 @@ from lattice_ml.integrate import ODEflow
 from lattice_ml.integrate import ODEflow_
 from lattice_ml.integrate import AdjODEflow_
 
-from ._sde_solver import integrate_sde
-from ._sde_solver import SDEIntegrator
+from ._sdeint import integrate_sde
+from ._sdeint import SDEIntegrator
 
 Tensor = torch.Tensor
 
