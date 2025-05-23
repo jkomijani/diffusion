@@ -6,9 +6,9 @@ import torch
 import scipy
 import numpy as np
 
-from lattice_ml.integrate import ODEflow
-from lattice_ml.integrate import ODEflow_
-from lattice_ml.integrate import AdjODEflow_
+from lattice_ml.integrate import ODEFlow
+from lattice_ml.integrate import ODEFlow_
+from lattice_ml.integrate import AdjODEFlow_
 
 from ._sdeint import integrate_sde
 from ._sdeint import SDEIntegrator
@@ -271,7 +271,7 @@ class DiffusionProcess:
         step_size: float = 0.001
     ):
         """
-        Builds and returns an instance of `ODEflow` that performs denoising
+        Builds and returns an instance of `ODEFlow` that performs denoising
         using a deterministic ordinary differential equation (ODE).
 
         Unlike the denoising process, which solves a stochastic differential
@@ -292,8 +292,8 @@ class DiffusionProcess:
 
         Returns
         -------
-        ODEflow
-            An instance of the `ODEflow` class that can be used to perform
+        ODEFlow
+            An instance of the `ODEFlow` class that can be used to perform
             denoising using the deterministic ODE method.
         """
         # Build the drift function used in the ODE
@@ -301,7 +301,7 @@ class DiffusionProcess:
         drift = self.build_denoising_drift(sigma_tilde=0)
 
         # Instantiate & return the ODE flow with the drift & solver parameters
-        return ODEflow(drift, t_span, method=method, step_size=step_size)
+        return ODEFlow(drift, t_span, method=method, step_size=step_size)
 
     def build_denoising_ode_integrator_(
         self,
@@ -312,7 +312,7 @@ class DiffusionProcess:
         adjoint_backprop: bool = True
     ):
         """
-        Builds and returns an instance of `ODEflow_` or `AdjODEflow_` that
+        Builds and returns an instance of `ODEFlow_` or `AdjODEFlow_` that
         performs denoising using a deterministic ordinary differential equation
         (ODE) and also returns the log-Jacobian of the flow.
 
@@ -346,8 +346,8 @@ class DiffusionProcess:
 
         Returns
         -------
-        ODEflow_ or AdjODEflow_
-            An instance of either the `ODEflow_` or `AdjODEflow_` class,
+        ODEFlow_ or AdjODEFlow_
+            An instance of either the `ODEFlow_` or `AdjODEFlow_` class,
             depending on the choice of backpropagation method.
         """
         # Put all key-word args in a dictionary to pass to the solver
@@ -362,7 +362,7 @@ class DiffusionProcess:
         drift = self.build_denoising_drift(sigma_tilde=0)
 
         # Choose the appropriate ODE flow class: adjoint or standard
-        flow_class_ = AdjODEflow_ if adjoint_backprop else ODEflow_
+        flow_class_ = AdjODEFlow_ if adjoint_backprop else ODEFlow_
 
         # Instantiate & return the ODE flow with the drift & solver parameters
         return flow_class_(drift, t_span, **solver_kwargs)

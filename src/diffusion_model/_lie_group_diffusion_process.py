@@ -7,7 +7,7 @@ from abc import abstractmethod, ABC
 import torch
 import numpy as np
 
-from lattice_ml.integrate import LieODEflow
+from lattice_ml.integrate import LieODEFlow
 
 Tensor = torch.Tensor
 
@@ -212,7 +212,7 @@ class LieGroupDiffusionProcess(ABC):
         step_size: float = 0.001
     ):
         """
-        Creates and returns an instance of `LieGroupODEflow` that performs
+        Creates and returns an instance of `LieGroupODEFlow` that performs
         denoising using a deterministic ordinary differential equation (ODE).
 
         Unlike `run_denoising_process`, which solves a stochastic differential
@@ -233,11 +233,11 @@ class LieGroupDiffusionProcess(ABC):
 
         Returns
         -------
-        LieODEflow
-            An instance of the `LieODEflow` class that can be used to perform
+        LieODEFlow
+            An instance of the `LieODEFlow` class that can be used to perform
         """
         kwargs = {'method': method, 'step_size': step_size}
-        return LieODEflow(self.denoising_drift, t_span, **kwargs)
+        return LieODEFlow(self.denoising_drift, t_span, **kwargs)
 
 
 # =============================================================================
