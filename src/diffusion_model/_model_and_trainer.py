@@ -47,22 +47,22 @@ class Model:
         """
         return self.diffusion_process.build_denoising_sde_integrator(**kwargs)
 
-    def build_denoising_ode_integrator(self, **kwargs):
+    def build_denoising_odeflow(self, **kwargs):
         """
-        Alias for `self.diffusion_process.build_denoising_ode_integrator`,
+        Alias for `self.diffusion_process.build_denoising_odeflow`,
         which builds and returns a module that performs denoising using a
         deterministic ODE.
         """
-        return self.diffusion_process.build_denoising_ode_integrator(**kwargs)
+        return self.diffusion_process.build_denoising_odeflow(**kwargs)
 
-    def build_denoising_ode_integrator_(self, **kwargs):
+    def build_denoising_odeflow_(self, **kwargs):
         """
-        Alias for `self.diffusion_process.build_denoising_ode_integrator_`,
+        Alias for `self.diffusion_process.build_denoising_odeflow_`,
         which builds and returns a module that performs denoising using a
         deterministic ODE and also calculates the log-Jacobian of the
         transformation.
         """
-        return self.diffusion_process.build_denoising_ode_integrator_(**kwargs)
+        return self.diffusion_process.build_denoising_odeflow_(**kwargs)
 
 
 # =============================================================================
@@ -294,8 +294,8 @@ class Posterior:
         """
         self._model = model
         kwargs = solver_kwargs
-        self.denoising_ode = model.build_denoising_ode_integrator(**kwargs)
-        self.denoising_ode_ = model.build_denoising_ode_integrator_(**kwargs)
+        self.denoising_ode = model.build_denoising_odeflow(**kwargs)
+        self.denoising_ode_ = model.build_denoising_odeflow_(**kwargs)
         self.denoising_sde = model.build_denoising_sde_integrator(**kwargs)
 
     def update_settings(self, stochastic_based: bool | None = None):

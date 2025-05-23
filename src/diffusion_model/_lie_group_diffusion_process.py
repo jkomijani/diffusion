@@ -205,7 +205,7 @@ class LieGroupDiffusionProcess(ABC):
                 - randn_alg (Tensor): The underlying Lie algebra element.
         """
 
-    def build_denoising_ode_integrator(
+    def build_denoising_odeflow(
         self,
         t_span: tuple = (1, 0),
         method: str = 'RK4:SU(n)',

@@ -264,7 +264,7 @@ class DiffusionProcess:
         # Instantiate & return the ODE flow with the drift & solver parameters
         return SDEIntegrator(drift, t_span, **solver_kwargs)
 
-    def build_denoising_ode_integrator(
+    def build_denoising_odeflow(
         self,
         t_span: tuple = (1, 0),
         method: str = 'RK4',
@@ -303,7 +303,7 @@ class DiffusionProcess:
         # Instantiate & return the ODE flow with the drift & solver parameters
         return ODEFlow(drift, t_span, method=method, step_size=step_size)
 
-    def build_denoising_ode_integrator_(
+    def build_denoising_odeflow_(
         self,
         t_span: tuple = (1, 0),
         method: str = 'RK4',
