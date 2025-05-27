@@ -110,7 +110,6 @@ def integrate_sde(
         If specified, overrides step_size to fix total number of steps.
     method : str, optional
         Name of the integration method (default: "Euler-Maruyama").
-        Must be one of: "RK4", "Euler".
     sde_step : callable, optional
         If provided, overrides `method` and is used as the SDE step function.
 
