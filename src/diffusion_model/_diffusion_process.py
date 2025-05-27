@@ -12,6 +12,7 @@ from lattice_ml.integrate import AdjODEFlow_
 
 from ._sdeint import integrate_sde
 from ._sdeint import SDEIntegrator
+from ._denoising_sdeflow import DenoisingSDEFlow
 
 Tensor = torch.Tensor
 
@@ -62,8 +63,8 @@ class DiffusionProcess:
 
     def build_denoising_drift(self, sigma_tilde: float):
         """
-        Builds and returns a denoising drift using the `DenoisingDrift` class,
-        which is a subclass of `torch.nn.Module`.
+        Builds and returns the denoising drift function using DenoisingDrift
+        class, which is a subclass of torch.nn.Module.
         This enables access to the score function's parameters automatically
         whenever needed for optimization.
         """
@@ -223,9 +224,11 @@ class DiffusionProcess:
     def build_denoising_sde_integrator(
         self,
         t_span: tuple = (1, 0),
-        method: str = 'Euler-Maruyama',
+        method: str = 'predictor-corrector',
         step_size: float = 0.001,
-        sigma_tilde: float = (2 * np.pi)**0.5
+        sigma_tilde: float = (2 * np.pi)**0.5,
+        langevin_step_size: float = 0.001,
+        **solver_kwargs
     ):
         """
         Builds and returns an instance of `SDEIntegrator` that performs
@@ -238,31 +241,62 @@ class DiffusionProcess:
             (e.g., 1) to a lower time (e.g., 0).
 
         method : str, optional
-            The method for solving the SDE. Default is 'Euler-Maruyama'.
+            The method for solving the SDE. Default is 'predictor-corrector'.
 
         step_size : float, optional
             The step size for discretizing the SDE. Default is 0.001.
 
+        langevin_step_size: float, optional
+            Step size for Langevin correction in 'predictor-corrector' method.
+            Default is 0.001. Note that `langevin_step_size` is equivalent to
+            `step_size * sigma_tilde ** 2 / 2`.
+
         sigma_tilde : float, optional
             Coefficient of the noise term in the SDE. Defaults to `sqrt(2 pi)`.
+            Relavant only for Euler-Maruyam method.
+
+        **solver_kwargs:
+            Additional keyword arguments relavant only for predictor-corrector
+            method.
 
         Returns
         -------
-        SDEIntegrator
-            An instance of the `SDEIntegrator` class.
+        SDEIntegrator | DenoisingSDEFlow
+            An instance of either of these classes depending on `method`.
         """
-        # Put all key-word args in a dictionary to pass to the solver
-        solver_kwargs = {
-            'method': method,
-            'step_size': step_size,
-            'noise_scale': sigma_tilde
-        }
+        if method == 'predictor-corrector':
+            # Put all key-word args in a dictionary to pass to the solver
+            solver_kwargs.update({
+                'step_size': step_size,
+                'langevin_step_size': langevin_step_size
+            })
 
-        # Build the drift function used in the SDE
-        drift = self.build_denoising_drift(sigma_tilde)
+            # Build the drift function used in the predictor, an ODE
+            # (sigma_tilde=0 for deterministic behavior of the predictor)
+            drift_fn = self.build_denoising_drift(sigma_tilde=0)
 
-        # Instantiate & return the ODE flow with the drift & solver parameters
-        return SDEIntegrator(drift, t_span, **solver_kwargs)
+            # Instantiate & return DenoisingSDEFlow
+            return DenoisingSDEFlow(
+                    drift_fn, self.score_fn, t_span, **solver_kwargs
+                    )
+
+        elif method == 'Euler-Maruyama':
+            # Put all key-word args in a dictionary to pass to the solver
+
+            solver_kwargs = {
+                'method': method,
+                'step_size': step_size,
+                'noise_scale': sigma_tilde
+            }
+
+            # Build the drift function used in the SDE
+            drift_fn = self.build_denoising_drift(sigma_tilde)
+
+            # Instantiate & return SDEIntegrator
+            return SDEIntegrator(drift_fn, t_span, **solver_kwargs)
+
+        else:
+            raise ValueError(f"Unsupported integration method: {method}")
 
     def build_denoising_odeflow(
         self,
@@ -298,17 +332,17 @@ class DiffusionProcess:
         """
         # Build the drift function used in the ODE
         # (sigma_tilde=0 for deterministic behavior)
-        drift = self.build_denoising_drift(sigma_tilde=0)
+        drift_fn = self.build_denoising_drift(sigma_tilde=0)
 
-        # Instantiate & return the ODE flow with the drift & solver parameters
-        return ODEFlow(drift, t_span, method=method, step_size=step_size)
+        # Instantiate & return the ODE flow with drift_fn & solver parameters
+        return ODEFlow(drift_fn, t_span, method=method, step_size=step_size)
 
     def build_denoising_odeflow_(
         self,
         t_span: tuple = (1, 0),
         method: str = 'RK4',
         step_size: float = 0.001,
-        num_samples: int = 1,
+        num_hutchinson_samples: int = 1,
         adjoint_backprop: bool = True
     ):
         """
@@ -336,9 +370,9 @@ class DiffusionProcess:
         step_size : float, optional
             The step size for discretizing the ODE. Default is 0.001.
 
-        num_samples : int, optional
-            The number of samples for Hurchinson estimator of the trace of
-            Jacobian of the flow. Default is 1.
+        num_hutchinson_samples : int, optional
+            The number of samples for Hutchinson estimator of the log-Jacobian
+            of the flow. Default is 1.
 
         adjoint_backprop : bool, optional
             If True, the adjoint method is used for backpropagation, otherwise
@@ -350,22 +384,22 @@ class DiffusionProcess:
             An instance of either the `ODEFlow_` or `AdjODEFlow_` class,
             depending on the choice of backpropagation method.
         """
-        # Put all key-word args in a dictionary to pass to the solver
+        # Put all key-word arguments in a dictionary to pass to the solver
         solver_kwargs = {
             'method': method,
             'step_size': step_size,
-            'num_samples': num_samples  # for Hurchinson estimator of jac-trace
+            'num_hutchinson_samples': num_hutchinson_samples  # for Jacobian
         }
 
         # Build the drift function used in the ODE
         # (sigma_tilde=0 for deterministic behavior)
-        drift = self.build_denoising_drift(sigma_tilde=0)
+        drift_fn = self.build_denoising_drift(sigma_tilde=0)
 
         # Choose the appropriate ODE flow class: adjoint or standard
         flow_class_ = AdjODEFlow_ if adjoint_backprop else ODEFlow_
 
-        # Instantiate & return the ODE flow with the drift & solver parameters
-        return flow_class_(drift, t_span, **solver_kwargs)
+        # Instantiate & return the ODE flow with drift_fn & solver parameters
+        return flow_class_(drift_fn, t_span, **solver_kwargs)
 
 
 # =============================================================================
