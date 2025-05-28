@@ -130,8 +130,8 @@ class DenoisingSDEFlow_(torch.nn.Module):  # pylint: disable=invalid-name
         self.t_span = t_span
         self.flow_ = functools.partial(
             integrate_denoising_sde_,
-            drift_fn=self.drift_fn,
-            score_fn=self.score_fn,
+            drift_fn=drift_fn,
+            score_fn=score_fn,
             **solver_kwargs
         )
 
