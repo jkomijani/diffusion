@@ -24,14 +24,14 @@ class DiffusionProcess:
     equation:
 
     .. math::
-        \frac{d x(t)}{dt} = - \omega x(t) + \sigma \eta(t)
+        \frac{d x(t)}{dt} = - \gamma x(t) + \sigma \eta(t)
 
-    where :math:`\sigma = \sqrt{2\omega}`, and :math:`\omega` is a user-defined
+    where :math:`\sigma = \sqrt{2\gamma}`, and :math:`\gamma` is a user-defined
     constant.
 
     This class models a diffusion process that describes the evolution of a
     state variable :math:`x(t)` over time, influenced by a deterministic drift
-    term (:math:`-\omega x(t)`) and a stochastic term (:math:`\sigma \eta(t)`).
+    term (:math:`-\gamma x(t)`) and a stochastic term (:math:`\sigma \eta(t)`).
     Here, :math:`\eta_t` is a white Gaussian noise with zero mean and unit
     variance.
 
@@ -40,10 +40,10 @@ class DiffusionProcess:
     working with deterministic flows.
     """
 
-    def __init__(self, score_fn: torch.nn.Module, omega: float = np.pi):
+    def __init__(self, score_fn: torch.nn.Module, gamma: float = np.pi):
         """
         Initializes the diffusion process with a score function and an optional
-        omega value.
+        gamma value.
 
         Parameters
         ----------
@@ -53,13 +53,13 @@ class DiffusionProcess:
             function is used in the denoising process to guide the reverse flow
             of the system.
 
-        omega : float, optional
+        gamma : float, optional
             The parameter controlling the strength of the drift term in the
             diffusion process. Default is np.pi.
         """
         self.score_fn = score_fn
-        self.omega = omega
-        self.sigma = (2 * omega)**0.5  # hard-wired constant based on omega
+        self.gamma = gamma
+        self.sigma = (2 * gamma)**0.5  # hard-wired constant based on gamma
 
     def build_denoising_drift(self, sigma_tilde: float):
         """
@@ -68,7 +68,7 @@ class DiffusionProcess:
         This enables access to the score function's parameters automatically
         whenever needed for optimization.
         """
-        return DenoisingDrift(self.score_fn, self.omega, sigma_tilde)
+        return DenoisingDrift(self.score_fn, self.gamma, sigma_tilde)
 
     def run_for_training(self, x_0: Tensor, t_steps: Tensor, step_size: float):
         """
@@ -106,7 +106,7 @@ class DiffusionProcess:
         t_eval = step_size * t_steps
 
         # Compute decay and standard deviation factors
-        dcy = torch.exp(-self.omega * t_eval)  # decay factor of signal
+        dcy = torch.exp(-self.gamma * t_eval)  # decay factor of signal
         std = torch.sqrt(1 - dcy**2)  # std of integrated noise at time t_eval
         eps = torch.randn_like(x_0)  # normalized noise
 
@@ -146,7 +146,7 @@ class DiffusionProcess:
             assert t >= t_0, "`t_eval` must monotonically increase."
 
             # Compute decay and standard deviation factors for each time step
-            dcy = np.exp(-self.omega * (t - t_0))  # decay factor of the signal
+            dcy = np.exp(-self.gamma * (t - t_0))  # decay factor of the signal
             std = np.sqrt(1 - dcy**2)  # std of integrated noise at time t
             eps = torch.randn_like(x_0)  # generate normalized noise
 
@@ -413,17 +413,17 @@ class DenoisingDrift(torch.nn.Module):
     typically for denoising tasks.
     """
 
-    def __init__(self, score_fn, omega: float, sigma_tilde: float):
+    def __init__(self, score_fn, gamma: float, sigma_tilde: float):
         """
         Initializes the denoising drift module with the provided score function
-        and omega value.
+        and gamma value.
 
         Parameters
         ----------
         score_fn : torch.nn.Module
             The score function (neural network) of the process.
 
-        omega : float
+        gamma : float
             The parameter controlling the strength of the drift term.
 
         sigma_tilde : float, optional
@@ -431,8 +431,8 @@ class DenoisingDrift(torch.nn.Module):
         """
         super().__init__()
         self.score_fn = score_fn
-        self.omega = omega
-        self.sigma = (2 * omega)**0.5  # hard-wired constant based on omega
+        self.gamma = gamma
+        self.sigma = (2 * gamma)**0.5  # hard-wired constant based on gamma
         self.sigma_tilde = sigma_tilde
         self.score_coeff = (self.sigma**2 + sigma_tilde**2) / 2
 
@@ -445,7 +445,7 @@ class DenoisingDrift(torch.nn.Module):
 
         .. math::
             \text{drift} =
-                  -\omega x(t)
+                  -\gamma x(t)
                   - \frac{\sigma^2 + \tilde \sigma^2}{2}) \text{score}(t, x(t))
 
         where `score(t, x(t))` is the score function evaluated at time `t` and
@@ -470,7 +470,7 @@ class DenoisingDrift(torch.nn.Module):
         score = self.score_fn(t, x_t)  # Score (gradient of log-probability)
 
         # Return the drift term
-        return -self.omega * x_t - self.score_coeff * score
+        return -self.gamma * x_t - self.score_coeff * score
 
 
 # =============================================================================
