@@ -24,9 +24,9 @@ class DiffusionProcess:
     equation:
 
     .. math::
-        \frac{d x(t)}{dt} = - \gamma x(t) + \sigma \eta(t)
+        \frac{d x(t)}{dt} = - \gamma x(t) + \sqrt{2} \sigma \eta(t)
 
-    where :math:`\sigma = \sqrt{2\gamma}`, and :math:`\gamma` is a user-defined
+    where :math:`\sigma = \sqrt{\gamma}`, and :math:`\gamma` is a user-defined
     constant.
 
     This class models a diffusion process that describes the evolution of a
@@ -59,7 +59,7 @@ class DiffusionProcess:
         """
         self.score_fn = score_fn
         self.gamma = gamma
-        self.sigma = (2 * gamma)**0.5  # hard-wired constant based on gamma
+        self.sigma = gamma ** 0.5  # hard-wired constant based on gamma
 
     def build_denoising_drift(self, sigma_tilde: float):
         """
@@ -165,7 +165,7 @@ class DiffusionProcess:
         t_eval: tuple = (0,),
         method: str = 'Euler-Maruyama',
         step_size: float = 0.001,
-        sigma_tilde: float = (2 * np.pi)**0.5
+        sigma_tilde: float = np.pi ** 0.5
     ):
         """
         Simulates the denoising process (reverse diffusion process) by applying
@@ -191,7 +191,8 @@ class DiffusionProcess:
             The step size for discretizing the SDE. Default is 0.001.
 
         sigma_tilde : float, optional
-            Coefficient of the noise term in the SDE. Defaults to `sqrt(2 pi)`.
+            Coefficient of the noise term in the SDE (up to squared root of 2).
+            Defaults to `sqrt(pi)`.
 
         Returns
         -------
@@ -226,7 +227,7 @@ class DiffusionProcess:
         t_span: tuple = (1, 0),
         method: str = 'predictor-corrector',
         step_size: float = 0.001,
-        sigma_tilde: float = (2 * np.pi)**0.5,
+        sigma_tilde: float = np.pi ** 0.5,
         langevin_step_size: float = 0.001,
         **solver_kwargs
     ):
@@ -249,11 +250,11 @@ class DiffusionProcess:
         langevin_step_size: float, optional
             Step size for Langevin correction in 'predictor-corrector' method.
             Default is 0.001. Note that `langevin_step_size` is equivalent to
-            `step_size * sigma_tilde ** 2 / 2`.
+            `step_size * sigma_tilde ** 2`.
 
         sigma_tilde : float, optional
-            Coefficient of the noise term in the SDE. Defaults to `sqrt(2 pi)`.
-            Relavant only for Euler-Maruyam method.
+            Coefficient of the noise term in the SDE (up to squared root of 2).
+            Defaults to `sqrt(pi)`. Relavant only for Euler-Maruyam method.
 
         **solver_kwargs:
             Additional keyword arguments relavant only for predictor-corrector
@@ -286,7 +287,7 @@ class DiffusionProcess:
             solver_kwargs = {
                 'method': method,
                 'step_size': step_size,
-                'noise_scale': sigma_tilde
+                'noise_scale': np.sqrt(2) * sigma_tilde
             }
 
             # Build the drift function used in the SDE
@@ -432,9 +433,9 @@ class DenoisingDrift(torch.nn.Module):
         super().__init__()
         self.score_fn = score_fn
         self.gamma = gamma
-        self.sigma = (2 * gamma)**0.5  # hard-wired constant based on gamma
+        self.sigma = gamma ** 0.5  # hard-wired constant based on gamma
         self.sigma_tilde = sigma_tilde
-        self.score_coeff = (self.sigma**2 + sigma_tilde**2) / 2
+        self.score_coeff = self.sigma ** 2 + sigma_tilde ** 2
 
     def forward(self, t: Tensor, x_t: Tensor):
         r"""

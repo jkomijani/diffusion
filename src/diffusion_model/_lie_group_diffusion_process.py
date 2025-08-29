@@ -20,10 +20,10 @@ class LieGroupDiffusionProcess(ABC):
     The process follows the stochastic differential equation:
 
     .. math::
-        \frac{d y(t)}{dt} = \sigma e^{\gamma t} \eta_t
+        \frac{d y(t)}{dt} = \sqrt{2} \sigma e^{\gamma t} \eta_t
 
     where :math:`y(t)` is the state variable as a Lie-group member,
-    :math:`\sigma = \sqrt{2\gamma}`, and :math:`\eta_t` represents noise.
+    :math:`\sigma = \sqrt{\gamma}`, and :math:`\eta_t` represents noise.
     This diffusion process governs the evolution of a state on a Lie group,
     with the time-dependent, variance-expanding noise.
     """
@@ -31,8 +31,7 @@ class LieGroupDiffusionProcess(ABC):
     def __init__(
         self,
         score_fn: torch.nn.Module,
-        gamma: float = 1.0,
-        sigma: float = 2**0.5
+        gamma: float = 1.0
     ):
         r"""
         Initializes the LieGroupDiffusionProcess with the given parameters.
@@ -46,7 +45,7 @@ class LieGroupDiffusionProcess(ABC):
         """
         self.score_fn = score_fn
         self.gamma = gamma
-        self.sigma = sigma
+        self.sigma = gamma ** 0.5  # hard-wired constant based on gamma
 
     def denoising_drift(self, t: Tensor, y_t: Tensor, sigma_tilde: float = 0):
         """
@@ -62,7 +61,7 @@ class LieGroupDiffusionProcess(ABC):
         Returns:
             Tensor: The drift term, which is used in the denoising process.
         """
-        coeff = (self.sigma**2 + sigma_tilde**2) / 2
+        coeff = self.sigma ** 2 + sigma_tilde ** 2
         scaled_coeff = coeff * torch.exp(2 * self.gamma * t)
 
         return - scaled_coeff * self.score_fn(t, y_t)
@@ -105,7 +104,7 @@ class LieGroupDiffusionProcess(ABC):
 
         # Calculate std of the integrated noise of the frist step
         w = self.gamma  # Diffusion rate parameter
-        std_1 = self.sigma * np.sqrt((np.exp(2 * w * step_size) - 1) / (2 * w))
+        std_1 = np.sqrt(np.exp(2 * w * step_size) - 1)
 
         # Initialize time, algebraic state, and variance
         t_0 = 0  # Initial time set to 0
@@ -128,7 +127,7 @@ class LieGroupDiffusionProcess(ABC):
             t_0 += step_size
 
         t_eval = step_size * t_steps
-        std = self.sigma * (torch.exp(2 * w * t_eval) - 1)**0.5 / (2 * w)**0.5
+        std = torch.sqrt(torch.exp(2 * w * t_eval) - 1)
 
         return y_0, alg / std, std
 
@@ -156,7 +155,7 @@ class LieGroupDiffusionProcess(ABC):
         """
         # Calculate std of the integrated noise of the frist step
         w = self.gamma  # Diffusion rate parameter
-        std_1 = self.sigma * np.sqrt((np.exp(2 * w * step_size) - 1) / (2 * w))
+        std_1 = np.sqrt(np.exp(2 * w * step_size) - 1)
 
         y_eval = [None] * len(t_eval)  # Initialize list for evaluated states
 
